@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Шөлейттенуге Осалдық - Интерактивті Карта Ойыны</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            background-attachment: fixed;
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at top, rgba(0, 245, 255, 0.1) 0%, transparent 50%),
+                        radial-gradient(ellipse at bottom, rgba(255, 51, 102, 0.1) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 1400px;
+            position: relative;
+        }
+
+        /* Header with Score */
+        .header {
+            position: fixed;
+            top: 25px;
+            right: 25px;
+            background: linear-gradient(135deg, rgba(0, 245, 255, 0.15) 0%, rgba(0, 153, 255, 0.15) 100%);
+            backdrop-filter: blur(20px);
+            border: 2px solid rgba(0, 245, 255, 0.3);
+            padding: 18px 35px;
+            border-radius: 60px;
+            font-size: 20px;
+            font-weight: 600;
+            z-index: 100;
+            box-shadow: 0 8px 32px rgba(0, 245, 255, 0.2),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            letter-spacing: 0.5px;
+        }
+
+        .header:hover {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 15px 50px rgba(0, 245, 255, 0.3),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            border-color: rgba(0, 245, 255, 0.5);
+        }
+
+        .score {
+            color: #00f5ff;
+            font-size: 26px;
+            margin-left: 12px;
+            font-weight: 800;
+            text-shadow: 0 0 20px rgba(0, 245, 255, 0.6);
+            display: inline-block;
+            animation: scoreGlow 2s ease-in-out infinite;
+        }
+
+        @keyframes scoreGlow {
+            0%, 100% { text-shadow: 0 0 20px rgba(0, 245, 255, 0.6); }
+            50% { text-shadow: 0 0 30px rgba(0, 245, 255, 0.9), 0 0 40px rgba(0, 245, 255, 0.5); }
+        }
+
+        /* Map Container */
+        .map-wrapper {
+            position: relative;
+            width: 100%;
+            margin-top: 80px;
+            border-radius: 25px;
+            overflow: hidden;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6),
+                        0 0 0 1px rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .map-wrapper:hover {
+            transform: scale(1.005);
+        }
+
+        .map-image {
+            width: 100%;
+            height: auto;
+            display: block;
+            filter: brightness(1.05) contrast(1.1);
+        }
+
+        /* Hotspot Styling */
+        .hotspot {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        .hotspot-ring {
+            width: 40px;
+            height: 40px;
+            position: relative;
+        }
+
+        .ring {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 3px solid #ff3366;
+            border-radius: 50%;
+            animation: pulse 2s ease-out infinite;
+            box-shadow: 0 0 15px rgba(255, 51, 102, 0.5);
+        }
+
+        .ring:nth-child(2) {
+            animation-delay: 0.5s;
+            border-color: #ff6b9d;
+        }
+
+        .ring:nth-child(3) {
+            animation-delay: 1s;
+            border-color: #ff9ec7;
+        }
+
+        .hotspot-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #ff3366, #ff6b9d);
+            border-radius: 50%;
+            box-shadow: 0 0 25px rgba(255, 51, 102, 1),
+                        0 0 40px rgba(255, 51, 102, 0.6),
+                        inset 0 0 10px rgba(255, 255, 255, 0.5);
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(0.5);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(3);
+                opacity: 0;
+            }
+        }
+
+        @keyframes glow {
+            0%, 100% {
+                box-shadow: 0 0 25px rgba(255, 51, 102, 1),
+                            0 0 40px rgba(255, 51, 102, 0.6),
+                            inset 0 0 10px rgba(255, 255, 255, 0.5);
+                transform: translate(-50%, -50%) scale(1);
+            }
+            50% {
+                box-shadow: 0 0 35px rgba(255, 51, 102, 1),
+                            0 0 60px rgba(255, 51, 102, 0.8),
+                            inset 0 0 15px rgba(255, 255, 255, 0.7);
+                transform: translate(-50%, -50%) scale(1.1);
+            }
+        }
+
+        .hotspot.completed .ring {
+            border-color: #00ff88;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.5);
+        }
+
+        .hotspot.completed .ring:nth-child(2) {
+            border-color: #33ffa5;
+        }
+
+        .hotspot.completed .ring:nth-child(3) {
+            border-color: #66ffc2;
+        }
+
+        .hotspot.completed .hotspot-center {
+            background: linear-gradient(135deg, #00ff88, #00d4aa);
+            box-shadow: 0 0 25px rgba(0, 255, 136, 1),
+                        0 0 40px rgba(0, 255, 136, 0.6),
+                        inset 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+
+        /* Modal Styling */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            animation: fadeIn 0.4s ease;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                backdrop-filter: blur(0px);
+            }
+            to {
+                opacity: 1;
+                backdrop-filter: blur(10px);
+            }
+        }
+
+        .modal-card {
+            background: linear-gradient(135deg, rgba(20, 30, 60, 0.98) 0%, rgba(30, 40, 70, 0.98) 100%);
+            backdrop-filter: blur(30px);
+            border: 2px solid rgba(0, 245, 255, 0.3);
+            border-radius: 30px;
+            padding: 45px;
+            max-width: 650px;
+            width: 90%;
+            box-shadow: 0 30px 100px rgba(0, 0, 0, 0.8),
+                        0 0 0 1px rgba(255, 255, 255, 0.1),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            animation: slideUp 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .modal-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(0, 245, 255, 0.1), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .modal-card:hover::before {
+            left: 100%;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(60px) scale(0.95);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            font-size: 30px;
+            font-weight: 800;
+            margin-bottom: 30px;
+            color: #00f5ff;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 0 30px rgba(0, 245, 255, 0.6),
+                         0 5px 15px rgba(0, 0, 0, 0.5);
+            position: relative;
+            padding-bottom: 20px;
+        }
+
+        .modal-header::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #00f5ff, transparent);
+            box-shadow: 0 0 10px rgba(0, 245, 255, 0.8);
+        }
+
+        .question-text {
+            font-size: 23px;
+            margin-bottom: 35px;
+            line-height: 1.7;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.95);
+            font-weight: 500;
+            padding: 0 10px;
+        }
+
+        .answers-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .answer-btn {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.04) 100%);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 20px 28px;
+            border-radius: 18px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            text-align: left;
+            font-weight: 500;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+
+        .answer-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(0, 245, 255, 0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .answer-btn:hover {
+            background: linear-gradient(135deg, rgba(0, 245, 255, 0.15) 0%, rgba(0, 153, 255, 0.15) 100%);
+            border-color: #00f5ff;
+            transform: translateX(8px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(0, 245, 255, 0.3),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        .answer-btn:hover::before {
+            left: 100%;
+        }
+
+        .answer-btn.correct {
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.25) 0%, rgba(0, 212, 170, 0.25) 100%);
+            border-color: #00ff88;
+            box-shadow: 0 8px 30px rgba(0, 255, 136, 0.4),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            animation: correctPulse 0.6s ease;
+        }
+
+        .answer-btn.incorrect {
+            background: linear-gradient(135deg, rgba(255, 51, 102, 0.25) 0%, rgba(255, 107, 157, 0.25) 100%);
+            border-color: #ff3366;
+            box-shadow: 0 8px 30px rgba(255, 51, 102, 0.4),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            animation: incorrectShake 0.6s ease;
+        }
+
+        @keyframes correctPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        @keyframes incorrectShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .feedback {
+            display: none;
+            padding: 25px;
+            border-radius: 20px;
+            margin-top: 25px;
+            font-size: 19px;
+            text-align: center;
+            animation: feedbackSlide 0.5s ease;
+            line-height: 1.7;
+            font-weight: 500;
+            backdrop-filter: blur(10px);
+        }
+
+        .feedback.show {
+            display: block;
+        }
+
+        .feedback.correct {
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.2) 0%, rgba(0, 212, 170, 0.2) 100%);
+            border: 2px solid #00ff88;
+            color: #00ff88;
+            box-shadow: 0 10px 40px rgba(0, 255, 136, 0.3),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        .feedback.incorrect {
+            background: linear-gradient(135deg, rgba(255, 51, 102, 0.2) 0%, rgba(255, 107, 157, 0.2) 100%);
+            border: 2px solid #ff3366;
+            color: #ff9ec7;
+            box-shadow: 0 10px 40px rgba(255, 51, 102, 0.3),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        @keyframes feedbackSlide {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .next-btn {
+            background: linear-gradient(135deg, #00f5ff 0%, #0099ff 50%, #0066ff 100%);
+            border: none;
+            color: #fff;
+            padding: 18px 45px;
+            border-radius: 60px;
+            font-size: 19px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 25px;
+            display: none;
+            width: 100%;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 30px rgba(0, 245, 255, 0.4),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .next-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .next-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 15px 45px rgba(0, 245, 255, 0.6),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .next-btn:hover::before {
+            left: 100%;
+        }
+
+        .next-btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+
+        .next-btn.show {
+            display: block;
+            animation: btnAppear 0.4s ease;
+        }
+
+        @keyframes btnAppear {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Summary Card */
+        .summary-card {
+            text-align: center;
+        }
+
+        .summary-score {
+            font-size: 82px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #00f5ff 0%, #00d4ff 50%, #0099ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin: 35px 0;
+            text-shadow: 0 0 40px rgba(0, 245, 255, 0.6);
+            animation: scoreReveal 1s ease;
+            letter-spacing: 3px;
+        }
+
+        @keyframes scoreReveal {
+            from {
+                opacity: 0;
+                transform: scale(0.5) rotateY(90deg);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) rotateY(0deg);
+            }
+        }
+
+        .summary-message {
+            font-size: 26px;
+            margin-bottom: 35px;
+            line-height: 1.7;
+            color: rgba(255, 255, 255, 0.9);
+            font-weight: 500;
+            animation: messageSlide 0.8s ease 0.3s backwards;
+        }
+
+        @keyframes messageSlide {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .restart-btn {
+            background: linear-gradient(135deg, #ff3366 0%, #ff6b9d 50%, #ff9ec7 100%);
+            border: none;
+            color: #fff;
+            padding: 20px 55px;
+            border-radius: 60px;
+            font-size: 21px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 30px rgba(255, 51, 102, 0.4),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            animation: btnAppear 0.8s ease 0.6s backwards;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .restart-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .restart-btn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 15px 45px rgba(255, 51, 102, 0.6),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .restart-btn:hover::before {
+            left: 100%;
+        }
+
+        .restart-btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .header {
+                top: 10px;
+                right: 10px;
+                padding: 10px 20px;
+                font-size: 16px;
+            }
+
+            .score {
+                font-size: 20px;
+            }
+
+            .modal-card {
+                padding: 30px 20px;
+            }
+
+            .modal-header {
+                font-size: 22px;
+            }
+
+            .question-text {
+                font-size: 18px;
+            }
+
+            .answer-btn {
+                font-size: 16px;
+                padding: 15px 20px;
+            }
+
+            .summary-score {
+                font-size: 48px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <!-- Score Header -->
+        <div class="header">
+            Ұпай: <span class="score" id="scoreDisplay">0/80</span>
+        </div>
+
+        <!-- Map with Hotspots -->
+        <div class="map-wrapper">
+            <img src="map.png" alt="Шөлейттенуге осалдық картасы" class="map-image">
+            
+            <!-- Hotspot 1: North Africa (Sahara) -->
+            <div class="hotspot" data-id="0" style="top: 43%; left: 50.5%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 2: Middle East -->
+            <div class="hotspot" data-id="1" style="top: 41%; left: 61%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 3: Central Asia (Kazakhstan) -->
+            <div class="hotspot" data-id="2" style="top: 34%; left: 67%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 4: Australia -->
+            <div class="hotspot" data-id="3" style="top: 68%; left: 83%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 5: Western USA -->
+            <div class="hotspot" data-id="4" style="top: 38%; left: 17.5%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 6: South Europe -->
+            <div class="hotspot" data-id="5" style="top: 35%; left: 48%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 7: South Africa -->
+            <div class="hotspot" data-id="6" style="top: 71%; left: 56.5%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+
+            <!-- Hotspot 8: India/Pakistan -->
+            <div class="hotspot" data-id="7" style="top: 49%; left: 68.5%;">
+                <div class="hotspot-ring">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="hotspot-center"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Overlay -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-card" id="modalCard">
+            <!-- Dynamic content will be inserted here -->
+        </div>
+    </div>
+
+    <script>
+        // Game Data
+        const questionsData = [
+            {
+                region: "Солтүстік Африка (Сахара)",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Құрғақ климат",
+                    "Су ресурстарының тапшылығы",
+                    "Артық жайылым",
+                    "Климаттың жылынуы"
+                ],
+                correct: 0,
+                explanation: "Сахарада табиғи құрғақ климат шөлейттенудің басты себебі болып табылады."
+            },
+            {
+                region: "Таяу Шығыс",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Құрғақ климат",
+                    "Су ресурстарының тапшылығы",
+                    "Топырақ эрозиясы",
+                    "Артық жайылым"
+                ],
+                correct: 1,
+                explanation: "Таяу Шығыста су ресурстарының тапшылығы шөлейттенудің негізгі факторы."
+            },
+            {
+                region: "Орталық Азия (Қазақстан)",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Ұзақ мерзімді құрғақшылық",
+                    "Артық жайылым және ауыл шаруашылығы",
+                    "Су ресурстарының тапшылығы",
+                    "Климаттың жылынуы"
+                ],
+                correct: 1,
+                explanation: "Қазақстанда артық жайылым және қате ауыл шаруашылығы әдістері топырақтың деградациясына әкеледі."
+            },
+            {
+                region: "Австралия (ішкі аймақтар)",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Халық санының өсуі",
+                    "Артық жайылым",
+                    "Ұзақ мерзімді құрғақшылық",
+                    "Топырақ эрозиясы"
+                ],
+                correct: 2,
+                explanation: "Австралияның ішкі аймақтарында ұзақ мерзімді құрғақшылық шөлейттенудің басты себебі."
+            },
+            {
+                region: "Батыс АҚШ",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Климаттың жылынуы",
+                    "Суармалы жерді дұрыс пайдаланбау",
+                    "Құрғақ климат",
+                    "Топырақ эрозиясы"
+                ],
+                correct: 1,
+                explanation: "Батыс АҚШ-та суармалы жерді дұрыс басқармау топырақтың тұздануына әкеледі."
+            },
+            {
+                region: "Оңтүстік Еуропа",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Су ресурстарының тапшылығы",
+                    "Артық жайылым",
+                    "Климаттың жаһандық жылынуы",
+                    "Халық санының өсуі"
+                ],
+                correct: 2,
+                explanation: "Оңтүстік Еуропада климаттың жаһандық жылынуы шөлейттену процесін жылдамдатады."
+            },
+            {
+                region: "Оңтүстік Африка",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Құрғақ климат",
+                    "Су ресурстарының тапшылығы",
+                    "Топырақ эрозиясы",
+                    "Артық жайылым"
+                ],
+                correct: 2,
+                explanation: "Оңтүстік Африкада топырақ эрозиясы шөлейттенудің негізгі себебі болып табылады."
+            },
+            {
+                region: "Үндістан/Пәкістан",
+                question: "Бұл аймақта шөлейттенудің негізгі себебі қандай?",
+                options: [
+                    "Климаттың жылынуы",
+                    "Су ресурстарының тапшылығы",
+                    "Халық санының өсуі және жерге түсетін қысым",
+                    "Құрғақ климат"
+                ],
+                correct: 2,
+                explanation: "Үндістан мен Пәкістанда халық санының өсуі жерге қысым жасап, шөлейттенуді күшейтеді."
+            }
+        ];
+
+        // Game State
+        let currentScore = 0;
+        let answeredQuestions = new Set();
+        let currentQuestionId = null;
+
+        // Initialize Game
+        function initGame() {
+            updateScore();
+            attachHotspotListeners();
+        }
+
+        // Attach Click Listeners to Hotspots
+        function attachHotspotListeners() {
+            const hotspots = document.querySelectorAll('.hotspot');
+            hotspots.forEach(hotspot => {
+                hotspot.addEventListener('click', function() {
+                    const id = parseInt(this.dataset.id);
+                    if (!answeredQuestions.has(id)) {
+                        openModal(id);
+                    }
+                });
+            });
+        }
+
+        // Open Modal with Question
+        function openModal(questionId) {
+            currentQuestionId = questionId;
+            const data = questionsData[questionId];
+            const modal = document.getElementById('modalOverlay');
+            const modalCard = document.getElementById('modalCard');
+
+            let optionsHTML = '';
+            data.options.forEach((option, index) => {
+                optionsHTML += `<button class="answer-btn" data-index="${index}">${option}</button>`;
+            });
+
+            modalCard.innerHTML = `
+                <div class="modal-header">${data.region}</div>
+                <div class="question-text">${data.question}</div>
+                <div class="answers-grid" id="answersGrid">
+                    ${optionsHTML}
+                </div>
+                <div class="feedback" id="feedback"></div>
+                <button class="next-btn" id="nextBtn">Жалғастыру</button>
+            `;
+
+            modal.classList.add('active');
+
+            // Attach answer listeners
+            const answerBtns = modalCard.querySelectorAll('.answer-btn');
+            answerBtns.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    checkAnswer(parseInt(this.dataset.index), data);
+                });
+            });
+
+            // Next button listener
+            document.getElementById('nextBtn').addEventListener('click', closeModal);
+        }
+
+        // Check Answer
+        function checkAnswer(selectedIndex, data) {
+            const feedback = document.getElementById('feedback');
+            const answersGrid = document.getElementById('answersGrid');
+            const answerBtns = answersGrid.querySelectorAll('.answer-btn');
+            const nextBtn = document.getElementById('nextBtn');
+
+            // Disable all buttons
+            answerBtns.forEach(btn => btn.disabled = true);
+
+            if (selectedIndex === data.correct) {
+                // Correct answer
+                currentScore += 10;
+                answerBtns[selectedIndex].classList.add('correct');
+                feedback.className = 'feedback show correct';
+                feedback.innerHTML = `✅ Дұрыс!<br><br>${data.explanation}`;
+            } else {
+                // Incorrect answer
+                answerBtns[selectedIndex].classList.add('incorrect');
+                answerBtns[data.correct].classList.add('correct');
+                feedback.className = 'feedback show incorrect';
+                feedback.innerHTML = `❌ Қате!<br><br>Дұрыс жауабы: ${data.options[data.correct]}<br><br>${data.explanation}`;
+            }
+
+            updateScore();
+            markHotspotComplete(currentQuestionId);
+            answeredQuestions.add(currentQuestionId);
+            nextBtn.classList.add('show');
+
+            // Check if game is complete
+            if (answeredQuestions.size === questionsData.length) {
+                setTimeout(() => {
+                    closeModal();
+                    showSummary();
+                }, 2000);
+            }
+        }
+
+        // Mark Hotspot as Complete
+        function markHotspotComplete(id) {
+            const hotspot = document.querySelector(`.hotspot[data-id="${id}"]`);
+            hotspot.classList.add('completed');
+        }
+
+        // Close Modal
+        function closeModal() {
+            const modal = document.getElementById('modalOverlay');
+            modal.classList.remove('active');
+        }
+
+        // Update Score Display
+        function updateScore() {
+            document.getElementById('scoreDisplay').textContent = `${currentScore}/80`;
+        }
+
+        // Show Summary
+        function showSummary() {
+            const modal = document.getElementById('modalOverlay');
+            const modalCard = document.getElementById('modalCard');
+
+            let message = '';
+            if (currentScore === 80) {
+                message = '🎉 Керемет! Сіз барлық сұрақтарға дұрыс жауап бердіңіз!';
+            } else if (currentScore >= 60) {
+                message = '👏 Жақсы нәтиже! Шөлейттену туралы білім деңгейіңіз жоғары.';
+            } else if (currentScore >= 40) {
+                message = '👍 Жаман емес! Шөлейттену туралы білім алуды жалғастырыңыз.';
+            } else {
+                message = '📚 Тағы да жаттығу керек. Қайта көріңіз!';
+            }
+
+            modalCard.innerHTML = `
+                <div class="summary-card">
+                    <div class="modal-header">Ойын аяқталды!</div>
+                    <div class="summary-score">${currentScore}/80</div>
+                    <div class="summary-message">${message}</div>
+                    <button class="restart-btn" onclick="restartGame()">🔄 Қайта бастау</button>
+                </div>
+            `;
+
+            modal.classList.add('active');
+        }
+
+        // Restart Game
+        function restartGame() {
+            currentScore = 0;
+            answeredQuestions.clear();
+            updateScore();
+
+            // Reset all hotspots
+            const hotspots = document.querySelectorAll('.hotspot');
+            hotspots.forEach(h => h.classList.remove('completed'));
+
+            closeModal();
+        }
+
+        // Start the game
+        initGame();
+    </script>
+</body>
+</html>
